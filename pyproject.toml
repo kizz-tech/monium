@@ -1,19 +1,19 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools==84.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "monium-cli"
-version = "0.1.0"
-description = "An unofficial, offline-first CLI for Monium Logs and Traces workflows"
+dynamic = ["version"]
+description = "Unofficial, offline-first CLI for Yandex Monium logs and traces workflows"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
 authors = [{ name = "Monium CLI contributors" }]
+license-files = ["LICENSE"]
 keywords = ["monium", "observability", "logs", "traces", "cli"]
 classifiers = [
   "Development Status :: 3 - Alpha",
-  "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
@@ -23,11 +23,23 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/kizz-tech/monium"
+Repository = "https://github.com/kizz-tech/monium"
+Documentation = "https://github.com/kizz-tech/monium#readme"
+Changelog = "https://github.com/kizz-tech/monium/blob/main/CHANGELOG.md"
+Security = "https://github.com/kizz-tech/monium/security/policy"
+"Yandex Monium documentation" = "https://yandex.cloud/docs/monium/"
+Issues = "https://github.com/kizz-tech/monium/issues"
+
 [project.scripts]
 monium = "monium_cli.cli:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
+
+[tool.setuptools.dynamic]
+version = { attr = "monium_cli.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
