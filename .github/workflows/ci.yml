@@ -41,10 +41,10 @@ jobs:
       - name: Fresh-install wheel smoke test
         run: |
           env -u PYTHONPATH python -m venv "$RUNNER_TEMP/wheel-env"
-          "$RUNNER_TEMP/wheel-env/bin/python" -m pip install --no-deps dist/*.whl
+          env -u PYTHONPATH "$RUNNER_TEMP/wheel-env/bin/python" -m pip install --force-reinstall --no-deps dist/*.whl
           env -u PYTHONPATH "$RUNNER_TEMP/wheel-env/bin/monium" --version
       - name: Fresh-install sdist smoke test
         run: |
           env -u PYTHONPATH python -m venv "$RUNNER_TEMP/sdist-env"
-          "$RUNNER_TEMP/sdist-env/bin/python" -m pip install --no-deps dist/*.tar.gz
+          env -u PYTHONPATH "$RUNNER_TEMP/sdist-env/bin/python" -m pip install --force-reinstall --no-deps dist/*.tar.gz
           env -u PYTHONPATH "$RUNNER_TEMP/sdist-env/bin/monium" --version
