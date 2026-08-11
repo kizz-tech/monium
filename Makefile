@@ -7,4 +7,4 @@ check:
 	PYTHONPATH=src python -m compileall -q src tests
 
 build:
-	python -m pip wheel --no-deps --wheel-dir dist .
+	python -m build --sdist --wheel --outdir dist

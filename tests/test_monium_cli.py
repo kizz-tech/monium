@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+import importlib.util
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -22,13 +23,13 @@ class SelectorTests(unittest.TestCase):
     def test_logs_selector_uses_current_exact_and_contains_operators(self) -> None:
         query = build_log_selector(
             "folder__demo",
-            "payments",
+            "telemetry-api",
             cluster="production",
             level="error",
             contains='quote " safely',
         )
         self.assertEqual(
-            '{ project=="folder__demo", cluster=="production", service=="payments", level==ERROR, message=*"quote \\\" safely" }',
+            '{ project=="folder__demo", cluster=="production", service=="telemetry-api", level==ERROR, message=*"quote \\\" safely" }',
             query,
         )
 
@@ -56,7 +57,7 @@ class SelectorTests(unittest.TestCase):
             min_duration="1s",
         )
         self.assertEqual(
-            '{ project=="folder__demo", service=="api", trace.id=="trace-1", span.id=="span-1", span.name=="GET /health", span.duration>=1s }',
+            '{ project=="folder__demo", service=="api", trace.id=="trace-1", span.id="span-1", span.name=="GET /health", span.duration>=1s }',
             query,
         )
 
@@ -84,7 +85,7 @@ class ExportTests(unittest.TestCase):
                             "service": "api",
                             "message": "failed",
                             "trace_id": "t1",
-                            "meta": [{"name": "RequestPath", "value": "/health"}],
+                            "meta": [{"name": "route", "value": "/ready"}],
                         }
                     ),
                     json.dumps(
@@ -108,7 +109,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(2, result["matched"])
         self.assertEqual("api", result["rows"][0]["service"])
         self.assertEqual("worker", result["rows"][1]["service"])
-        self.assertEqual("/health", result["rows"][0]["attributes"]["RequestPath"])
+        self.assertEqual("/ready", result["rows"][0]["attributes"]["route"])
 
     def test_nested_otel_envelope_and_limit_summary(self) -> None:
         path = self._write(
@@ -148,14 +149,28 @@ class CliTests(unittest.TestCase):
         return code, json.loads(output.getvalue())
 
     def test_all_commands_emit_json(self) -> None:
+        code, payload = self._run(["capabilities"])
+        self.assertEqual(0, code)
+        self.assertTrue(payload["ok"])
+        self.assertEqual("offline", payload["mode"])
+        by_name = {item["name"]: item for item in payload["capabilities"]}
+        self.assertTrue(by_name["logs.selector"]["available"])
+        for name in ("alerts.list", "alerts.read", "logs.query.live"):
+            self.assertFalse(by_name[name]["available"])
+            self.assertEqual("no_supported_provider", by_name[name]["reason_code"])
+        self.assertFalse(payload["network_probed"])
+        self.assertFalse(payload["credentials_probed"])
+
         code, payload = self._run(["logs", "url", "--project", "folder__x", "--service", "api"])
         self.assertEqual(0, code)
         self.assertTrue(payload["ok"])
+        self.assertEqual("offline", payload["mode"])
         self.assertIn("url", payload)
 
         code, payload = self._run(["traces", "query", "--project", "folder__x"])
         self.assertEqual(0, code)
         self.assertTrue(payload["ok"])
+        self.assertEqual("offline", payload["mode"])
 
     def test_open_is_only_called_when_requested(self) -> None:
         with patch("monium_cli.cli.webbrowser.open", return_value=True) as opener:
@@ -179,6 +194,32 @@ class CliTests(unittest.TestCase):
         self.assertNotEqual(0, code)
         self.assertFalse(payload["ok"])
         self.assertIn("line 1", payload["error"])
+
+    def test_argument_errors_do_not_echo_credentials(self) -> None:
+        canary = "password=super-secret-argv-canary"
+        code, payload = self._run(["--token", canary])
+        self.assertNotEqual(0, code)
+        rendered = json.dumps(payload)
+        self.assertNotIn(canary, rendered)
+        self.assertNotIn("super-secret-argv-canary", rendered)
+        self.assertEqual("invalid_arguments", payload["error_code"])
+
+    def test_live_provider_surface_is_not_packaged_or_registered(self) -> None:
+        self.assertIsNone(importlib.util.find_spec("monium_cli.readonly"))
+        canary = "Bearer live-secret-canary"
+        with patch("monium_cli.cli.webbrowser.open") as opener:
+            attempts = (
+                ["alerts", "list", "--project", "p", "--endpoint", canary],
+                ["alerts", "read", "--project", "p", "--id", "a", "--endpoint", canary],
+                ["logs", "query", "--live", "--token", canary],
+            )
+            for argv in attempts:
+                with self.subTest(argv=argv):
+                    code, payload = self._run(argv)
+                    self.assertEqual(2, code)
+                    self.assertEqual("invalid_arguments", payload["error_code"])
+                    self.assertNotIn("live-secret-canary", json.dumps(payload))
+        opener.assert_not_called()
 
 
 if __name__ == "__main__":
